@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Balon Partlatma Oyunu 🎈</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(180deg, #4facfe 0%, #00f2fe 100%);
+    height: 100vh; overflow: hidden; position: relative; color: #fff;
+  }
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 22px; background: rgba(0,0,0,0.22); backdrop-filter: blur(6px);
+    font-size: 20px; font-weight: 700; flex-wrap: wrap; gap: 10px;
+  }
+  .panel {
+    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: rgba(15, 32, 65, 0.72);
+    text-align: center; padding: 20px;
+  }
+  .panel h1 { font-size: clamp(30px, 6vw, 54px); margin-bottom: 12px; }
+  .panel p { font-size: 18px; max-width: 480px; margin-bottom: 24px; line-height: 1.5; opacity: .92; }
+  button {
+    background: #ff4d6d; color: #fff; border: none; padding: 14px 34px;
+    font-size: 20px; font-weight: 700; border-radius: 50px; cursor: pointer;
+    box-shadow: 0 6px 0 #c9184a; transition: transform .08s;
+  }
+  button:active { transform: translateY(4px); box-shadow: 0 2px 0 #c9184a; }
+  .hidden { display: none !important; }
+  .balloon {
+    position: absolute; bottom: -130px; cursor: pointer; border-radius: 50% 50% 50% 50% / 55% 55% 45% 45%;
+    box-shadow: inset -10px -10px 20px rgba(0,0,0,.18), inset 10px 12px 16px rgba(255,255,255,.35);
+    animation: floatUp linear forwards; touch-action: manipulation;
+  }
+  .balloon::after {
+    content: ''; position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+    border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 9px solid inherit;
+  }
+  .balloon .str { position: absolute; top: 100%; left: 50%; width: 2px; height: 45px; background: rgba(255,255,255,.6); }
+  @keyframes floatUp { to { transform: translateY(calc(-100vh - 220px)); } }
+  .pop { position: absolute; font-size: 34px; font-weight: 900; pointer-events: none; animation: fadePop .6s ease-out forwards; }
+  @keyframes fadePop { to { transform: translateY(-50px) scale(1.4); opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="hud">
+  <span>🎯 Xal: <b id="score">0</b></span>
+  <span>❤️ Həyat: <b id="lives">3</b></span>
+  <span>⏱️ Vaxt: <b id="time">60</b></span>
+  <span>⚡ Səviyyə: <b id="level">1</b></span>
+</div>
+
+<div id="startScreen" class="panel">
+  <h1>🎈 Balon Partlatma!</h1>
+  <p>Qalxan balonları klikləyib (və ya toxunub) partlat! Qırmızı 💣 bombalara toxunma! Qaçan hər balon bir həyat aparır.</p>
+  <button id="startBtn">Oyunu Başla</button>
+</div>
+
+<div id="endScreen" class="panel hidden">
+  <h1>Oyun Bitdi! 🎉</h1>
+  <p id="finalText"></p>
+  <button id="restartBtn">Yenidən Oyna</button>
+</div>
+
+<script>
+const colors = ['#ff4d6d', '#ffd166', '#06d6a0', '#b5179e', '#ff9f1c', '#e0aaff', '#f72585'];
+let score = 0, lives = 3, time = 60, level = 1, running = false, spawnInt, timerInt;
+
+function startGame() {
+  document.querySelectorAll('.balloon').forEach(b => b.remove());
+  score = 0; lives = 3; time = 60; level = 1; running = true;
+  updateHUD();
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('endScreen').classList.add('hidden');
+  clearInterval(spawnInt); clearInterval(timerInt);
+  spawnInt = setInterval(spawnBalloon, 800);
+  timerInt = setInterval(() => {
+    time--;
+    if (time <= 0) endGame(false);
+    level = 1 + Math.floor((60 - time) / 12);
+    updateHUD();
+  }, 1000);
+}
+
+function spawnBalloon() {
+  if (!running) return;
+  const b = document.createElement('div');
+  b.className = 'balloon';
+  const isBomb = Math.random() < 0.13;
+  const size = 58 + Math.random() * 30;
+  const dur = Math.max(2.4, 6.5 - level * 0.5) + Math.random() * 1.5;
+  b.style.width = size + 'px';
+  b.style.height = (size * 1.2) + 'px';
+  b.style.left = (4 + Math.random() * 88) + 'vw';
+  b.style.background = isBomb ? '#222' : colors[Math.floor(Math.random() * colors.length)];
+  b.style.animationDuration = dur + 's';
+  if (isBomb) {
+    const ic = document.createElement('span');
+    ic.textContent = '💣';
+    ic.style.cssText = 'position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);font-size:28px;';
+    b.appendChild(ic);
+  }
+  b.innerHTML += '<div class="str"></div>';
+  b.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (!running) return;
+    if (isBomb) {
+      lives--;
+      showPop(b, '-1 ❤️', '#ff0000');
+      b.remove();
+      if (lives <= 0) endGame(false);
+    } else {
+      score += level * 10;
+      showPop(b, '+' + (level * 10), '#fff');
+      b.remove();
+    }
+    updateHUD();
+  });
+  b.addEventListener('animationend', () => {
+    if (running && b.parentNode) {
+      b.remove();
+      if (!isBomb) { lives--; updateHUD(); if (lives <= 0) endGame(false); }
+    }
+  });
+  document.body.appendChild(b);
+}
+
+function showPop(b, text, color) {
+  const r = b.getBoundingClientRect();
+  const p = document.createElement('div');
+  p.className = 'pop';
+  p.textContent = text;
+  p.style.cssText += 'left:' + (r.left + r.width/2 - 15) + 'px;top:' + r.top + 'px;color:' + color + ';text-shadow:0 2px 4px rgba(0,0,0,.4);';
+  document.body.appendChild(p);
+  setTimeout(() => p.remove(), 650);
+}
+
+function updateHUD() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('lives').textContent = Math.max(0, lives);
+  document.getElementById('time').textContent = Math.max(0, time);
+  document.getElementById('level').textContent = level;
+}
+
+function endGame(win) {
+  running = false;
+  clearInterval(spawnInt); clearInterval(timerInt);
+  document.querySelectorAll('.balloon').forEach(b => b.remove());
+  document.getElementById('finalText').textContent = 'Topladığın xal: ' + score;
+  document.getElementById('endScreen').classList.remove('hidden');
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
